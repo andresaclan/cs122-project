@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Renewable Electricity Growth Explorer</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <h1>Renewable Electricity Growth Explorer</h1>
+    <p>Data: Our World in Data — Electricity generation by source (Ember, Energy Institute).</p>
+  </header>
+
+  {% if error %}
+    <p class="notice">{{ error }}</p>
+  {% endif %}
+
+  <main>
+    <!-- All controls live in ONE GET form so the selection is in the URL
+         (just like the month picker in Lecture 11-2). Widgets are numbered
+         so we can check the 10-widget requirement. -->
+    <form action="/" method="get" class="controls">
+
+      <!-- W1: country multi-select -->
+      <label for="countries">Countries <small>(Ctrl/Cmd-click for several)</small></label>
+      <select id="countries" name="countries" multiple size="10">
+        {% for c in countries %}
+          <option value="{{ c }}" {% if c in sel.countries %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+
+      <!-- W2: compare against World -->
+      <label class="inline">
+        <input type="checkbox" name="include_world" {% if sel.include_world %}checked{% endif %}>
+        Include World total
+      </label>
+
+      <!-- W3–W7: one checkbox per renewable source -->
+      <fieldset>
+        <legend>Sources</legend>
+        {% for key, label in sources.items() %}
+          <label class="inline">
+            <input type="checkbox" name="sources" value="{{ key }}" {% if key in sel.sources %}checked{% endif %}>
+            {{ label }}
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <!-- W8 + W9: year range -->
+      <div class="row">
+        <label>From
+          <select name="start">
+            {% for y in years %}<option {% if y == sel.start %}selected{% endif %}>{{ y }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>To
+          <select name="end">
+            {% for y in years %}<option {% if y == sel.end %}selected{% endif %}>{{ y }}</option>{% endfor %}
+          </select>
+        </label>
+      </div>
+
+      <!-- W10: what the main chart shows -->
+      <fieldset>
+        <legend>Main chart</legend>
+        {% for key, label in views.items() %}
+          <label class="inline">
+            <input type="radio" name="view" value="{{ key }}" {% if key == sel.view %}checked{% endif %}>
+            {{ label }}
+          </label>
+        {% endfor %}
+      </fieldset>
+
+      <!-- W11: which country to break out by source -->
+      <label for="source_country">Country for source breakdown</label>
+      <select id="source_country" name="source_country">
+        {% for c in sel.countries %}
+          <option {% if c == sel.source_country %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+
+      <!-- W12: ranking metric -->
+      <label for="rank_metric">Rank countries by</label>
+      <select id="rank_metric" name="rank_metric">
+        {% for key, label in rank_metrics.items() %}
+          <option value="{{ key }}" {% if key == sel.rank_metric %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+
+      <!-- W13 + W14: display options -->
+      <label class="inline">
+        <input type="checkbox" name="log_scale" {% if sel.log_scale %}checked{% endif %}> Log scale
+      </label>
+      <label class="inline">
+        <input type="checkbox" name="show_table" {% if sel.show_table %}checked{% endif %}> Show summary table
+      </label>
+
+      <!-- W15–W17: actions -->
+      <div class="row">
+        <button type="submit">Update</button>
+        <a class="button secondary" href="/">Reset</a>
+        <a class="button secondary" href="/download.csv?{{ query }}">Download CSV</a>
+      </div>
+    </form>
+
+    <section class="results">
+      <img src="/chart/main.png?{{ query }}" alt="Main chart for the current selection">
+      <img src="/chart/ranking.png?{{ query }}" alt="Countries ranked by {{ rank_metrics[sel.rank_metric] }}">
+
+      {% if sel.show_table and table is not none %}
+        <h2>Summary, {{ sel.start }}–{{ sel.end }}</h2>
+        {{ table.round(2).to_html(classes="summary", border=0) | safe }}
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

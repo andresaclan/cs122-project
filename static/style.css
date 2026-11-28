@@ -1,0 +1,52 @@
+/* Minimal styling — feel free to restyle. */
+:root {
+  --bg: #f7f8f6;
+  --panel: #ffffff;
+  --text: #1d2420;
+  --muted: #5b6660;
+  --accent: #2f7d4f;
+  --border: #d9ded9;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header { padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--panel); }
+header h1 { margin: 0 0 4px; font-size: 1.4rem; }
+header p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+main { display: grid; grid-template-columns: 300px 1fr; gap: 24px; padding: 24px; }
+
+.controls {
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px;
+  align-self: start;
+}
+.controls label { font-weight: 600; font-size: 0.9rem; }
+.controls label.inline { font-weight: normal; display: block; }
+.controls select { width: 100%; }
+fieldset { border: 1px solid var(--border); border-radius: 6px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+button, .button {
+  padding: 6px 12px; border-radius: 6px; border: 1px solid var(--accent);
+  background: var(--accent); color: #fff; font: inherit; text-decoration: none; cursor: pointer;
+}
+.button.secondary { background: transparent; color: var(--accent); }
+
+.results img { max-width: 100%; display: block; margin-bottom: 16px; background: #fff; }
+
+.notice { margin: 16px 24px 0; padding: 10px 14px; background: #fff6db; border: 1px solid #e8d48a; border-radius: 6px; }
+
+table.summary { border-collapse: collapse; background: var(--panel); }
+table.summary th, table.summary td { padding: 4px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; padding: 16px; }
+}

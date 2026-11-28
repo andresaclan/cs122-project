@@ -13,7 +13,7 @@ This project explores how renewable electricity generation has changed over time
 
 ### Interface Plan
 
-We plan to build a [Flask web app / Tkinter GUI] with a home screen for choosing countries, years, and analysis options, and a results screen for displaying summaries and charts. Planned controls include country selectors, start and end year selectors, a metric selector, chart options, and buttons to load, compare, and reset results. We will check that the final interface has at least 10 interactive widgets.
+We plan to build a Flask web app with a home screen for choosing countries, years, and analysis options, and a results screen for displaying summaries and charts. Planned controls include country selectors, start and end year selectors, a metric selector, chart options, and buttons to load, compare, and reset results. We will check that the final interface has at least 10 interactive widgets.
 
 ### Data Collection and Storage Plan — Author #1
 
@@ -22,3 +22,62 @@ Author #1 (Ryan Tran) will collect publicly available renewable electricity gene
 ### Data Analysis and Visualization Plan — Author #2
 
 Author #2 (Andres Aclan) will calculate total change and year-over-year growth for each selected country. The program will display a line chart comparing generation over time and a chart ranking countries by growth over the selected period.
+
+## Running the app
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # or: conda activate cs122
+pip install -r requirements.txt
+python data.py      # fetch (OWID chart API) + clean the OWID data -> data/renewables_clean.csv
+python app.py       # open http://127.0.0.1:5000
+pytest              # run the tests
+```
+
+The app starts even before the data and analysis code exist. Missing pieces show up as a notice on the page and as placeholder charts.
+
+## Repository layout
+
+| File | Owner | What it does |
+| --- | --- | --- |
+| `data.py` | Ryan | Fetch the OWID data and metadata from the chart data API (pandas + requests), keep renewable sources, drop regional aggregates, reshape to long format, save and load `data/renewables_clean.csv`, and filter it for the UI |
+| `analysis.py` | Andres | Totals per year, year-over-year growth, total change, CAGR, and ranking |
+| `charts.py` | Andres | Matplotlib charts returned as PNG bytes and drawn per request |
+| `app.py` | Shared | Flask routes: `/` (form + results), `/chart/<kind>.png`, `/download.csv` |
+| `templates/index.html`, `static/style.css` | Shared | The page and all of its widgets |
+| `tests/` | Both | `test_data.py` (Ryan), `test_analysis.py` (Andres), `test_app.py` (smoke tests) |
+
+### The contract between `data.py` and everything else
+
+`data.load_clean()` and `data.filter_data()` return a long-format DataFrame with **one row per country, year, and source**:
+
+| country | code | year | source | twh |
+| --- | --- | --- | --- | --- |
+| Germany | DEU | 2015 | wind | 79.21 |
+
+`source` is one of `hydro`, `wind`, `solar`, `bioenergy`, `other_renewables` (`data.SOURCES`). Both halves are built against this shape. If you need to change it, tell your partner first and update `tests/conftest.py`.
+
+`tests/conftest.py` contains small made-up DataFrames, so each person can develop and test their part without waiting on the other. Your part is done when your test file passes.
+
+## Interface widgets (requirement: 10 or more)
+
+All controls are in a single GET form, so the selection is kept in the URL.
+
+- **1** Country multi-select
+- **2** "Include World total" checkbox
+- **3–7** Source checkboxes (hydro, wind, solar, bioenergy, other renewables)
+- **8–9** Start year and end year selects
+- **10** Main chart view radio buttons (total TWh / YoY growth % / breakdown by source)
+- **11** Country for the source breakdown (select)
+- **12** Rank-by metric select (total change TWh / % change / CAGR)
+- **13** Log scale checkbox
+- **14** Show summary table checkbox
+- **15** Update button
+- **16** Reset button
+- **17** Download CSV button
+
+The home page loads with defaults (US, China, Germany, India, Brazil; all sources; 2000 to the latest year), so a chart is visible right away.
+
+## Workflow
+
+- Work on your own branch (`ryan/data`, `andres/analysis`) and open a PR into `main`. The other person reviews it.
+- Keep `app.py` and the template changes small and say what you changed in the PR, because both of us edit those files.
