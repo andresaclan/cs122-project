@@ -1,118 +1,146 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Renewable Electricity Growth Explorer</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <header>
-    <h1>Renewable Electricity Growth Explorer</h1>
-    <p>Data: Our World in Data — Electricity generation by source (Ember, Energy Institute).</p>
-  </header>
+{% extends "base.html" %}
 
-  {% if error %}
-    <p class="notice">{{ error }}</p>
-  {% endif %}
+{% block content %}
+  <div class="page page-narrow">
+    <div class="page-header">
+      <h1>Renewable electricity by country</h1>
+      <p class="subtitle">
+        Annual electricity generation from hydro, wind, solar, bioenergy, and other renewables, in terawatt-hours (TWh).
+      </p>
+    </div>
 
-  <main>
-    <!-- All controls live in ONE GET form so the selection is in the URL
-         (just like the month picker in Lecture 11-2). Widgets are numbered
-         so we can check the 10-widget requirement. -->
-    <form action="/" method="get" class="controls">
+    {% if error %}<p class="notice" role="status">{{ error }}</p>{% endif %}
 
-      <!-- W1: country multi-select -->
-      <label for="countries">Countries <small>(Ctrl/Cmd-click for several)</small></label>
-      <select id="countries" name="countries" multiple size="10">
-        {% for c in countries %}
-          <option value="{{ c }}" {% if c in sel.countries %}selected{% endif %}>{{ c }}</option>
-        {% endfor %}
-      </select>
+    <form action="{{ url_for('results') }}" method="get" class="panel steps">
 
-      <!-- W2: compare against World -->
-      <label class="inline">
-        <input type="checkbox" name="include_world" {% if sel.include_world %}checked{% endif %}>
-        Include World total
-      </label>
+      <section class="step" aria-labelledby="step-countries">
+        <h2 class="step-title" id="step-countries"><span class="step-number">1</span> Countries</h2>
 
-      <!-- W3–W7: one checkbox per renewable source -->
-      <fieldset>
-        <legend>Sources</legend>
-        {% for key, label in sources.items() %}
-          <label class="inline">
-            <input type="checkbox" name="sources" value="{{ key }}" {% if key in sel.sources %}checked{% endif %}>
-            {{ label }}
-          </label>
-        {% endfor %}
-      </fieldset>
+        <div class="combo" id="country-combo">
+          <div class="combo-control" id="combo-control">
+            <div class="chips" id="country-chips"></div>
+            <input type="text" id="country-filter" class="combo-input" placeholder="Search countries"
+                   aria-label="Search countries" aria-controls="country-list" aria-expanded="false" autocomplete="off">
+          </div>
+          <div class="combo-panel" id="country-list" role="group" aria-label="Countries">
+            {% for country in selected_countries %}
+              <label class="option"><input type="checkbox" name="countries" value="{{ country }}" checked> {{ country }}</label>
+            {% endfor %}
+            {% for country in other_countries %}
+              <label class="option"><input type="checkbox" name="countries" value="{{ country }}"> {{ country }}</label>
+            {% endfor %}
+            <p class="empty" id="country-empty" hidden>No matching countries</p>
+          </div>
+        </div>
 
-      <!-- W8 + W9: year range -->
-      <div class="row">
-        <label>From
-          <select name="start">
-            {% for y in years %}<option {% if y == sel.start %}selected{% endif %}>{{ y }}</option>{% endfor %}
-          </select>
+        <div class="combo-footer">
+          <div class="presets">
+            <span class="presets-label">Presets</span>
+            {% for name, group in presets.items() %}
+              <button type="button" class="preset" data-countries="{{ group | join('|') }}" title="{{ group | join(', ') }}">{{ name }}</button>
+            {% endfor %}
+          </div>
+          <button type="button" class="link-button" id="country-clear">Clear all</button>
+        </div>
+
+        <label class="check world">
+          <input type="checkbox" name="include_world" id="include_world" {% if sel.include_world %}checked{% endif %} {% if not world_available %}disabled{% endif %}>
+          Add the World total
         </label>
-        <label>To
-          <select name="end">
-            {% for y in years %}<option {% if y == sel.end %}selected{% endif %}>{{ y }}</option>{% endfor %}
-          </select>
-        </label>
-      </div>
+      </section>
 
-      <!-- W10: what the main chart shows -->
-      <fieldset>
-        <legend>Main chart</legend>
-        {% for key, label in views.items() %}
-          <label class="inline">
-            <input type="radio" name="view" value="{{ key }}" {% if key == sel.view %}checked{% endif %}>
-            {{ label }}
-          </label>
-        {% endfor %}
-      </fieldset>
+      <section class="step" aria-labelledby="step-data">
+        <h2 class="step-title" id="step-data"><span class="step-number">2</span> Data</h2>
 
-      <!-- W11: which country to break out by source -->
-      <label for="source_country">Country for source breakdown</label>
-      <select id="source_country" name="source_country">
-        {% for c in sel.countries %}
-          <option {% if c == sel.source_country %}selected{% endif %}>{{ c }}</option>
-        {% endfor %}
-      </select>
+        <fieldset class="field">
+          <legend>Sources</legend>
+          <div class="pills">
+            {% for key, label in sources.items() %}
+              <label class="pill">
+                <input type="checkbox" name="sources" value="{{ key }}" {% if key in sel.sources %}checked{% endif %}>
+                <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                {{ label }}
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
 
-      <!-- W12: ranking metric -->
-      <label for="rank_metric">Rank countries by</label>
-      <select id="rank_metric" name="rank_metric">
-        {% for key, label in rank_metrics.items() %}
-          <option value="{{ key }}" {% if key == sel.rank_metric %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
+        <fieldset class="field">
+          <legend>Years</legend>
+          <div class="year-range">
+            <select name="start" aria-label="First year">
+              {% for year in years %}<option {% if year == sel.start %}selected{% endif %}>{{ year }}</option>{% endfor %}
+            </select>
+            <span aria-hidden="true">to</span>
+            <select name="end" aria-label="Last year">
+              {% for year in years %}<option {% if year == sel.end %}selected{% endif %}>{{ year }}</option>{% endfor %}
+            </select>
+          </div>
+        </fieldset>
+      </section>
 
-      <!-- W13 + W14: display options -->
-      <label class="inline">
-        <input type="checkbox" name="log_scale" {% if sel.log_scale %}checked{% endif %}> Log scale
-      </label>
-      <label class="inline">
-        <input type="checkbox" name="show_table" {% if sel.show_table %}checked{% endif %}> Show summary table
-      </label>
+      <section class="step" aria-labelledby="step-chart">
+        <h2 class="step-title" id="step-chart"><span class="step-number">3</span> Chart</h2>
 
-      <!-- W15–W17: actions -->
-      <div class="row">
-        <button type="submit">Update</button>
-        <a class="button secondary" href="/">Reset</a>
-        <a class="button secondary" href="/download.csv?{{ query }}">Download CSV</a>
+        <fieldset class="field">
+          <legend>Main chart</legend>
+          <div class="chart-cards">
+            <label class="chart-card">
+              <input type="radio" name="view" value="total" {% if sel.view == "total" %}checked{% endif %}>
+              <svg viewBox="0 0 64 32" aria-hidden="true"><path d="M2 28 14 24 26 25 38 16 50 10 62 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M2 29 14 27 26 27 38 24 50 23 62 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".4"/></svg>
+              <strong>Total generation</strong>
+              <span>TWh per year</span>
+            </label>
+            <label class="chart-card">
+              <input type="radio" name="view" value="yoy" {% if sel.view == "yoy" %}checked{% endif %}>
+              <svg viewBox="0 0 64 32" aria-hidden="true"><path d="M2 16h60" stroke="currentColor" stroke-width="1" opacity=".35" stroke-dasharray="2 2"/><path d="M2 14 12 8 22 19 32 11 42 22 52 9 62 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+              <strong>Annual growth</strong>
+              <span>% change from prior year</span>
+            </label>
+            <label class="chart-card">
+              <input type="radio" name="view" value="by_source" {% if sel.view == "by_source" %}checked{% endif %}>
+              <svg viewBox="0 0 64 32" aria-hidden="true"><path d="M2 30V22L22 19 42 14 62 8V30Z" fill="currentColor" opacity=".25"/><path d="M2 30V26L22 24 42 21 62 17V30Z" fill="currentColor" opacity=".5"/><path d="M2 30V28L22 27.5 42 26 62 24V30Z" fill="currentColor"/></svg>
+              <strong>By source</strong>
+              <span>One country, stacked</span>
+            </label>
+          </div>
+          <div class="sub-field" id="source-country-field" {% if sel.view != "by_source" %}hidden{% endif %}>
+            <label for="source_country">Country to break down</label>
+            <select id="source_country" name="source_country">
+              {% for country in sel.countries %}
+                <option value="{{ country }}" {% if country == sel.source_country %}selected{% endif %}>{{ country }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </fieldset>
+
+        <div class="options-row">
+          <div class="field">
+            <label for="rank_metric" class="label">Rank countries by</label>
+            <select id="rank_metric" name="rank_metric">
+              {% for key, label in rank_metrics.items() %}
+                <option value="{{ key }}" {% if key == sel.rank_metric %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <fieldset class="field">
+            <legend>Display</legend>
+            <div class="inline-checks">
+              <label class="check"><input type="checkbox" name="log_scale" {% if sel.log_scale %}checked{% endif %}> Log scale</label>
+              <label class="check"><input type="checkbox" name="show_table" {% if sel.show_table %}checked{% endif %}> Summary table</label>
+            </div>
+          </fieldset>
+        </div>
+      </section>
+
+      <div class="form-actions">
+        <a class="button secondary" href="{{ url_for('index') }}">Reset</a>
+        <button type="submit">Compare</button>
       </div>
     </form>
+  </div>
+{% endblock %}
 
-    <section class="results">
-      <img src="/chart/main.png?{{ query }}" alt="Main chart for the current selection">
-      <img src="/chart/ranking.png?{{ query }}" alt="Countries ranked by {{ rank_metrics[sel.rank_metric] }}">
-
-      {% if sel.show_table and table is not none %}
-        <h2>Summary, {{ sel.start }}–{{ sel.end }}</h2>
-        {{ table.round(2).to_html(classes="summary", border=0) | safe }}
-      {% endif %}
-    </section>
-  </main>
-</body>
-</html>
+{% block scripts %}
+  <script src="{{ url_for('static', filename='explore.js') }}"></script>
+{% endblock %}

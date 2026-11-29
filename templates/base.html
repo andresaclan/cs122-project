@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Renewable Electricity Growth Explorer{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="{{ url_for('index') }}">Renewable Electricity Growth Explorer</a>
+      <nav class="nav" aria-label="Main">
+        <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Compare</a>
+        <a href="https://ourworldindata.org/grapher/electricity-mix">Data source</a>
+        <a href="https://github.com/andresaclan/cs122-project">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <p>
+      Data: Ember (2026); Energy Institute – Statistical Review of World Energy (2026); Pinto et al. (2023) –
+      with major processing by <a href="https://ourworldindata.org/grapher/electricity-mix">Our World in Data</a>.
+    </p>
+    <p>CS 122 project by Ryan Tran and Andres Aclan.</p>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

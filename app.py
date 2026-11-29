@@ -4,14 +4,11 @@ Run it:
     python app.py
 then open http://127.0.0.1:5000
 
-How a request flows (same pattern as the Lecture 11 Flask examples):
-    index.html form (GET) --> "/" reads request.args --> data.filter_data()
-    --> analysis.*() --> template shows the summary table and <img> tags
-    --> each <img> hits "/chart/<kind>.png" --> charts.*() returns a PNG
-
-Until data.py / analysis.py / charts.py are implemented the page still
-loads; it just shows which pieces are missing.
+The home form sends its selections to /results. The results page, charts,
+and CSV download all use the same selections to filter the local data.
 """
+
+import math
 
 from flask import Flask, Response, abort, render_template, request
 
@@ -24,7 +21,14 @@ app = Flask(__name__)
 # What the home page shows before the user picks anything.
 DEFAULT_COUNTRIES = ["United States", "China", "Germany", "India", "Brazil"]
 DEFAULT_START_YEAR = 2000
-FALLBACK_YEARS = (1985, 2025)  # used only until data.year_bounds() works
+
+# One-click country groups on the home page.
+PRESETS = {
+    "G7": ["Canada", "France", "Germany", "Italy", "Japan", "United Kingdom", "United States"],
+    "BRICS": ["Brazil", "Russia", "India", "China", "South Africa"],
+    "Nordics": ["Denmark", "Finland", "Iceland", "Norway", "Sweden"],
+}
+FALLBACK_YEARS = (DEFAULT_START_YEAR, DEFAULT_START_YEAR)
 
 VIEWS = {
     "total": "Total renewable generation (TWh)",
@@ -46,8 +50,7 @@ def get_df():
 def parse_selection(args, countries_available, years):
     """Turn the query string into a dict of the user's choices.
 
-    If the form has never been submitted (no query string), use the defaults
-    so the home page shows a chart right away.
+    Use the defaults on a fresh visit to the home or results page.
     """
     first_year, last_year = years
     submitted = len(args) > 0
@@ -65,17 +68,25 @@ def parse_selection(args, countries_available, years):
         start, end = end, start
 
     if submitted:
-        countries = args.getlist("countries")
+        countries = list(
+            dict.fromkeys(c for c in args.getlist("countries") if c in countries_available)
+        )
         sources = args.getlist("sources")
     else:
-        countries = [c for c in DEFAULT_COUNTRIES if c in countries_available] or DEFAULT_COUNTRIES
+        countries = [c for c in DEFAULT_COUNTRIES if c in countries_available]
+        if not countries:
+            countries = [c for c in countries_available if c != "World"][:1]
         sources = list(data.SOURCES)
 
-    include_world = args.get("include_world") == "on"
+    include_world = "World" in countries_available and (
+        args.get("include_world") == "on" or "World" in countries
+    )
     if include_world and "World" not in countries:
         countries = countries + ["World"]
 
-    source_country = args.get("source_country") or (countries[0] if countries else "")
+    source_country = args.get("source_country")
+    if source_country not in countries:
+        source_country = countries[0] if countries else ""
 
     view = args.get("view", "total")
     if view not in VIEWS:
@@ -102,36 +113,74 @@ def form_options():
     """Countries and year range for the form, or fallbacks + an error message."""
     try:
         df = get_df()
+    except FileNotFoundError:
+        return None, [], FALLBACK_YEARS, "Run python data.py to download and prepare the dataset."
+    if not df.empty:
         return df, data.list_countries(df), data.year_bounds(df), None
-    except (NotImplementedError, FileNotFoundError) as e:
-        return None, [], FALLBACK_YEARS, f"Data not ready yet ({e}). Run `python data.py` once data.py is done."
+    return None, [], FALLBACK_YEARS, "The dataset is empty. Run python data.py to rebuild it."
 
 
 def selected_rows(df, sel):
     return data.filter_data(df, sel["countries"], sel["sources"], sel["start"], sel["end"])
 
 
+@app.template_filter("num")
+def format_number(value, digits=1):
+    """Format a table value: thousands separators, fixed decimals, dash for missing."""
+    if value is None or not math.isfinite(value):
+        return "—"
+    return f"{value:,.{digits}f}"
+
+
 @app.route("/")
 def index():
-    df, countries, years, error = form_options()
+    """Home page: choose the countries, sources, years, and chart options."""
+    _, countries, years, error = form_options()
     sel = parse_selection(request.args, countries, years)
-
-    table = None
-    if df is not None and sel["countries"] and sel["sources"]:
-        try:
-            wide = analysis.total_by_year(selected_rows(df, sel))
-            table = analysis.rank(analysis.summary(wide), sel["rank_metric"])
-        except NotImplementedError as e:
-            error = f"Analysis not implemented yet ({e})."
-
+    selected = set(sel["countries"])
     return render_template(
         "index.html",
         sel=sel,
-        countries=countries,
-        years=list(range(years[0], years[1] + 1)),
+        selected_countries=[c for c in sel["countries"] if c != "World"],
+        other_countries=[c for c in countries if c != "World" and c not in selected],
+        world_available="World" in countries,
+        years=range(years[0], years[1] + 1),
         sources=data.SOURCE_LABELS,
         views=VIEWS,
         rank_metrics=analysis.RANK_METRICS,
+        presets={name: [c for c in group if c in countries] for name, group in PRESETS.items()},
+        error=error,
+    )
+
+
+@app.route("/results")
+def results():
+    """Results page: charts, summary table, and CSV download for the selection."""
+    df, countries, years, error = form_options()
+    sel = parse_selection(request.args, countries, years)
+    table = None
+    has_rows = False
+    if df is not None:
+        rows = selected_rows(df, sel)
+        has_rows = not rows.empty
+        if not sel["countries"] or not sel["sources"]:
+            error = "Choose at least one country and one energy source."
+        elif not has_rows:
+            error = "There are no records for this selection."
+        elif sel["show_table"]:
+            try:
+                wide = analysis.total_by_year(rows)
+                table = analysis.rank(analysis.summary(wide), sel["rank_metric"])
+            except NotImplementedError:
+                error = "The analysis for this selection is still in progress."
+
+    return render_template(
+        "results.html",
+        sel=sel,
+        sources=data.SOURCE_LABELS,
+        views=VIEWS,
+        rank_metrics=analysis.RANK_METRICS,
+        has_rows=has_rows,
         table=table,
         error=error,
         query=request.query_string.decode(),
@@ -154,7 +203,10 @@ def chart(kind):
             png = charts.placeholder("Pick at least one country and one source.")
         else:
             rows = selected_rows(df, sel)
-            png = draw(kind, rows, sel)
+            if rows.empty:
+                png = charts.placeholder("There are no records for this selection.")
+            else:
+                png = draw(kind, rows, sel)
     except NotImplementedError as e:
         png = charts.placeholder(f"Not implemented yet: {e}")
 
@@ -191,10 +243,7 @@ def download():
     if error:
         abort(503, error)
     sel = parse_selection(request.args, countries, years)
-    try:
-        csv = selected_rows(df, sel).to_csv(index=False)
-    except NotImplementedError as e:
-        abort(503, f"Not implemented yet: {e}")
+    csv = selected_rows(df, sel).to_csv(index=False)
     return Response(
         csv,
         mimetype="text/csv",

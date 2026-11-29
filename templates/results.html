@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}Results | Renewable Electricity Growth Explorer{% endblock %}
+
+{% block content %}
+  {% set selection_query = '?' ~ query if query else '' %}
+  <div class="page">
+    <div class="page-header results-header">
+      <div>
+        <h1>
+          {% if sel.view == "yoy" %}Year-over-year growth in renewable generation
+          {% elif sel.view == "by_source" %}Renewable generation by source{% if sel.source_country %}, {{ sel.source_country }}{% endif %}
+          {% else %}Renewable electricity generation{% endif %}
+        </h1>
+        <p class="subtitle">
+          {% if sel.countries %}{{ sel.countries | join(", ") }} · {% endif %}{{ sel.start }}–{{ sel.end }}
+          {% if sel.sources and sel.sources | length < sources | length %}
+            · {% for s in sel.sources %}{{ sources[s] }}{% if not loop.last %}, {% endif %}{% endfor %}
+          {% endif %}
+        </p>
+      </div>
+      <div class="header-actions">
+        <a class="button secondary" href="{{ url_for('index') }}{{ selection_query }}">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 13 6 6 13H3v-3z"/></svg>
+          Edit selection
+        </a>
+        {% if has_rows %}
+          <a class="button secondary" href="{{ url_for('download') }}{{ selection_query }}">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m-3-3 3 3 3-3M3 13h10"/></svg>
+            Download CSV
+          </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if error %}<p class="notice" role="status">{{ error }}</p>{% endif %}
+
+    {% if has_rows %}
+      <section class="panel">
+        <div class="panel-header">
+          <h2>{{ views[sel.view] }}</h2>
+          {% if sel.log_scale and sel.view != "yoy" %}<span class="meta">Log scale</span>{% endif %}
+        </div>
+        <div class="panel-body">
+          <img class="chart" src="{{ url_for('chart', kind='main') }}{{ selection_query }}" alt="{{ views[sel.view] }} for the current selection">
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Ranking</h2>
+          <span class="meta">{{ rank_metrics[sel.rank_metric] }}, {{ sel.start }}–{{ sel.end }}</span>
+        </div>
+        <div class="panel-body">
+          <img class="chart" src="{{ url_for('chart', kind='ranking') }}{{ selection_query }}" alt="Countries ranked by {{ rank_metrics[sel.rank_metric] }}">
+        </div>
+      </section>
+
+      {% if table is not none %}
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Summary</h2>
+            <span class="meta">{{ sel.start }}–{{ sel.end }}</span>
+          </div>
+          <div class="table-wrap">
+            <table class="summary">
+              <thead>
+                <tr>
+                  <th scope="col">Country</th>
+                  <th scope="col">{{ sel.start }} (TWh)</th>
+                  <th scope="col">{{ sel.end }} (TWh)</th>
+                  <th scope="col">Change (TWh)</th>
+                  <th scope="col">Change (%)</th>
+                  <th scope="col">Avg. annual growth (%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for country, row in table.iterrows() %}
+                  <tr>
+                    <th scope="row">{{ country }}</th>
+                    <td>{{ row["start_twh"] | num }}</td>
+                    <td>{{ row["end_twh"] | num }}</td>
+                    <td>{{ row["abs_change"] | num }}</td>
+                    <td>{{ row["pct_change"] | num }}</td>
+                    <td>{{ row["cagr"] | num }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      {% endif %}
+    {% endif %}
+  </div>
+{% endblock %}
