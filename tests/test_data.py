@@ -23,6 +23,13 @@ def test_clean_drops_aggregates_and_fossil(raw_df):
     assert "coal" not in set(df["source"])
 
 
+def test_clean_keeps_zero_and_drops_missing_measurements(raw_df):
+    df = data.clean(raw_df)
+    assert not df["twh"].isna().any()
+    assert df.loc[(df["country"] == "Aland") & (df["source"] == "solar"), "twh"].tolist() == [0.0, 2.0]
+    assert df.loc[(df["country"] == "Boland") & (df["source"] == "solar"), "year"].tolist() == [2020]
+
+
 def test_save_and_load_round_trip(raw_df, tmp_path):
     df = data.clean(raw_df)
     path = data.save_clean(df, tmp_path / "clean.csv")

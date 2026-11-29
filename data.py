@@ -23,7 +23,9 @@ Run this file directly to download + clean + save the data:
     python data.py
 """
 
+import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import pandas as pd
 import requests
@@ -42,6 +44,7 @@ DATA_DIR = Path(__file__).parent / "data"
 RAW_PATH = DATA_DIR / "raw" / "electricity_mix_raw.csv"
 METADATA_PATH = DATA_DIR / "raw" / "electricity_mix_metadata.json"
 CLEAN_PATH = DATA_DIR / "renewables_clean.csv"
+CLEAN_DTYPES = {"country": str, "code": str, "year": "int64", "source": str, "twh": "float64"}
 
 # Renewable sources we keep. Key = value used in the clean `source` column,
 # value = the column name in the raw OWID CSV.
@@ -64,85 +67,86 @@ SOURCE_LABELS = {
 }
 
 
-# ---------------------------------------------------------------------------
-# TODO (Ryan): implement the functions below.
-# ---------------------------------------------------------------------------
-
 def download_raw(path=RAW_PATH, metadata_path=METADATA_PATH):
-    """Fetch the data + metadata from the OWID API and save local copies.
+    """Download the OWID CSV and citation metadata, then return the CSV path."""
+    csv_response = requests.get(DATA_URL, headers=USER_AGENT, timeout=30)
+    csv_response.raise_for_status()
+    metadata_response = requests.get(METADATA_URL, headers=USER_AGENT, timeout=30)
+    metadata_response.raise_for_status()
+    metadata = metadata_response.json()
 
-    Return the CSV path. With local copies the app doesn't need the internet
-    after the first run.
-
-    The example from the chart's download page:
-        df = pd.read_csv(DATA_URL, storage_options=USER_AGENT)
-        metadata = requests.get(METADATA_URL, headers=USER_AGENT).json()
-
-    Hints:
-      - Make sure the data/raw/ folder exists first (path.parent.mkdir(...)).
-      - Save the metadata with json.dump. It has the citation, units and
-        source descriptions, which we can show on the page (credit the data!).
-    """
-    raise NotImplementedError("data.download_raw")
+    path = Path(path)
+    metadata_path = Path(metadata_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    metadata_path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(csv_response.content)
+    metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
 
 
 def clean(raw):
-    """Turn the raw OWID DataFrame into the CLEAN contract described at the top.
-
-    Raw columns: entity, code, year, <one column per source in TWh>
-
-    Things to handle:
-      - Keep only the renewable columns listed in SOURCES.
-      - Rename `entity` -> `country`.
-      - Drop regional aggregates. Rows like "ASEAN (Ember)" or "Europe" either
-        have NO code or an "OWID_..." code. Decide what to do with
-        "World" (OWID_WRL) — it is useful to compare against, so maybe keep it.
-        Careful: OWID_KOS is Kosovo (a real country), OWID_USS is the USSR.
-      - Reshape wide -> long (pd.melt) so each row is one source.
-      - Missing values: decide drop vs. keep, and write the choice in the README.
-      - Make sure `year` is int and `twh` is float.
-      - Sort by country, year, source and reset the index.
-    """
-    raise NotImplementedError("data.clean")
+    """Keep country and World data and reshape the renewable sources into rows."""
+    keep = raw["code"].str.fullmatch(r"[A-Z]{3}|OWID_KOS|OWID_WRL", na=False)
+    source_names = {column: source for source, column in SOURCES.items()}
+    columns = ["entity", "code", "year", *source_names]
+    renewable = raw.loc[keep, columns].rename(columns={"entity": "country", **source_names})
+    long = renewable.melt(
+        id_vars=["country", "code", "year"], var_name="source", value_name="twh"
+    )
+    return (
+        long.dropna(subset=["twh"])
+        .astype(CLEAN_DTYPES)
+        .sort_values(["country", "year", "source"], ignore_index=True)
+    )
 
 
 def save_clean(df, path=CLEAN_PATH):
     """Write the clean DataFrame to CSV (no index). Return the path."""
-    raise NotImplementedError("data.save_clean")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Replace the old CSV only after the new one has been written completely.
+    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temporary_path = Path(file.name)
+    try:
+        df.to_csv(temporary_path, index=False)
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+    return path
 
 
 def load_clean(path=CLEAN_PATH):
-    """Read the clean CSV back into a DataFrame with the correct dtypes.
-
-    app.py calls this once at startup.
-    """
-    raise NotImplementedError("data.load_clean")
+    """Read the clean CSV back into a DataFrame with the correct dtypes."""
+    return pd.read_csv(path, dtype=CLEAN_DTYPES, keep_default_na=False)
 
 
 def list_countries(df):
     """Return a sorted list of unique country names (for the country picker)."""
-    raise NotImplementedError("data.list_countries")
+    return sorted(df["country"].unique())
 
 
 def year_bounds(df):
     """Return (first_year, last_year) present in the data as ints."""
-    raise NotImplementedError("data.year_bounds")
+    return int(df["year"].min()), int(df["year"].max())
 
 
 def filter_data(df, countries, sources, start_year, end_year):
-    """Return only the rows matching the user's selection.
-
-    Keep rows where country is in `countries`, source is in `sources`,
-    and start_year <= year <= end_year (inclusive on both ends).
-    """
-    raise NotImplementedError("data.filter_data")
+    """Return rows for the selected countries, sources, and inclusive year range."""
+    matches = (
+        df["country"].isin(countries)
+        & df["source"].isin(sources)
+        & df["year"].between(start_year, end_year)
+    )
+    return df.loc[matches].copy()
 
 
 def build_dataset():
     """Download -> clean -> save. Used by `python data.py`."""
     raw_path = download_raw()
-    raw = pd.read_csv(raw_path)
+    raw = pd.read_csv(raw_path, keep_default_na=False, na_values=[""])
     df = clean(raw)
+    if df.empty:
+        raise ValueError("The OWID CSV contains no usable renewable electricity data.")
     out = save_clean(df)
     print(f"Saved {len(df):,} rows to {out}")
 
