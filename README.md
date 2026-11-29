@@ -26,7 +26,8 @@ Author #2 (Andres Aclan) will calculate total change and year-over-year growth f
 ## Running the app
 
 ```bash
-python -m venv .venv && source .venv/bin/activate   # or: conda activate cs122
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python data.py      # fetch (OWID chart API) + clean the OWID data -> data/renewables_clean.csv
 python app.py       # open http://127.0.0.1:5000
@@ -42,8 +43,10 @@ The app starts even before the data and analysis code exist. Missing pieces show
 | `data.py` | Ryan | Fetch the OWID data and metadata from the chart data API (pandas + requests), keep renewable sources, drop regional aggregates, reshape to long format, save and load `data/renewables_clean.csv`, and filter it for the UI |
 | `analysis.py` | Andres | Totals per year, year-over-year growth, total change, CAGR, and ranking |
 | `charts.py` | Andres | Matplotlib charts returned as PNG bytes and drawn per request |
-| `app.py` | Shared | Flask routes: `/` (form + results), `/chart/<kind>.png`, `/download.csv` |
-| `templates/index.html`, `static/style.css` | Shared | The page and all of its widgets |
+| `app.py` | Shared | Flask routes: `/` (home), `/results`, `/chart/<kind>.png`, `/download.csv` |
+| `templates/index.html`, `static/explore.js` | Ryan | Home page: the selection form |
+| `templates/results.html` | Andres | Results page: charts, summary table, CSV download |
+| `templates/base.html`, `static/style.css` | Shared | Shared header, footer, and styles |
 | `tests/` | Both | `test_data.py` (Ryan), `test_analysis.py` (Andres), `test_app.py` (smoke tests) |
 
 ### The contract between `data.py` and everything else
@@ -60,22 +63,38 @@ The app starts even before the data and analysis code exist. Missing pieces show
 
 ## Interface widgets (requirement: 10 or more)
 
-All controls are in a single GET form, so the selection is kept in the URL.
+The app has two pages. The selection is passed between them in the URL, so **Edit selection** returns to the form with every choice kept.
 
-- **1** Country multi-select
-- **2** "Include World total" checkbox
-- **3–7** Source checkboxes (hydro, wind, solar, bioenergy, other renewables)
-- **8–9** Start year and end year selects
-- **10** Main chart view radio buttons (total TWh / YoY growth % / breakdown by source)
-- **11** Country for the source breakdown (select)
-- **12** Rank-by metric select (total change TWh / % change / CAGR)
-- **13** Log scale checkbox
-- **14** Show summary table checkbox
-- **15** Update button
-- **16** Reset button
-- **17** Download CSV button
+**Home page (Ryan)**
 
-The home page loads with defaults (US, China, Germany, India, Brazil; all sources; 2000 to the latest year), so a chart is visible right away.
+- **1** Country search box with a dropdown checklist (removable tags for selected countries)
+- **2–4** Preset buttons: G7, BRICS, Nordics
+- **5** Clear all button
+- **6** "Add the World total" checkbox
+- **7–11** Source toggles (hydro, wind, solar, bioenergy, other renewables)
+- **12–13** Start year and end year selects
+- **14** Main chart cards (total TWh / year-over-year growth % / breakdown by source)
+- **15** Country to break down (select, shown for the by-source chart)
+- **16** Rank-by metric select (total change TWh / % change / CAGR)
+- **17** Log scale checkbox
+- **18** Summary table checkbox
+- **19** Reset button
+- **20** Compare button
+
+**Results page (Andres)**
+
+- **21** Edit selection button
+- **22** Download CSV button
+
+The form opens with defaults (US, China, Germany, India, Brazil; all sources; 2000 to the latest year), so you can press Compare right away.
+
+## Future updates
+
+- Show each country's renewable share of total electricity, not just TWh
+- Add per-capita generation
+- Add a world map view
+- Make the charts interactive (hover values, zoom) instead of static images
+- Add a button to refresh the data from Our World in Data
 
 ## Workflow
 
