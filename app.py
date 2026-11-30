@@ -216,15 +216,19 @@ def chart(kind):
 def draw(kind, rows, sel):
     span = f"{sel['start']}–{sel['end']}"
     wide = analysis.total_by_year(rows)
+    # Keep the user's country order so each country gets the same color everywhere.
+    wide = wide[[c for c in sel["countries"] if c in wide.columns]]
+    colors = charts.country_colors(sel["countries"])
 
     if kind == "ranking":
         metric = sel["rank_metric"]
         ranked = analysis.rank(analysis.summary(wide), metric)
-        return charts.ranking_chart(ranked, metric, analysis.RANK_METRICS[metric])
+        return charts.ranking_chart(ranked, metric, analysis.RANK_METRICS[metric], colors)
 
     if sel["view"] == "yoy":
         return charts.line_chart(
-            analysis.yoy_growth(wide), f"Year-over-year renewable growth, {span}", "Growth (%)"
+            analysis.yoy_growth(wide), f"Year-over-year renewable growth, {span}", "Growth (%)",
+            colors=colors,
         )
     if sel["view"] == "by_source":
         country = sel["source_country"]
@@ -232,7 +236,8 @@ def draw(kind, rows, sel):
             analysis.by_source(rows, country), country, sel["log_scale"]
         )
     return charts.line_chart(
-        wide, f"Renewable electricity generation, {span}", "Generation (TWh)", sel["log_scale"]
+        wide, f"Renewable electricity generation, {span}", "Generation (TWh)", sel["log_scale"],
+        colors,
     )
 
 

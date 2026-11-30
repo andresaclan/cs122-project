@@ -39,7 +39,7 @@
       <section class="panel">
         <div class="panel-header">
           <h2>{{ views[sel.view] }}</h2>
-          {% if sel.log_scale and sel.view != "yoy" %}<span class="meta">Log scale</span>{% endif %}
+          {% if sel.log_scale and sel.view == "total" %}<span class="meta">Log scale</span>{% endif %}
         </div>
         <div class="panel-body">
           <img class="chart" src="{{ url_for('chart', kind='main') }}{{ selection_query }}" alt="{{ views[sel.view] }} for the current selection">
@@ -67,8 +67,8 @@
               <thead>
                 <tr>
                   <th scope="col">Country</th>
-                  <th scope="col">{{ sel.start }} (TWh)</th>
-                  <th scope="col">{{ sel.end }} (TWh)</th>
+                  <th scope="col">Start (TWh)</th>
+                  <th scope="col">End (TWh)</th>
                   <th scope="col">Change (TWh)</th>
                   <th scope="col">Change (%)</th>
                   <th scope="col">Avg. annual growth (%)</th>
@@ -78,8 +78,9 @@
                 {% for country, row in table.iterrows() %}
                   <tr>
                     <th scope="row">{{ country }}</th>
-                    <td>{{ row["start_twh"] | num }}</td>
-                    <td>{{ row["end_twh"] | num }}</td>
+                    {# Show the year only when this country's data starts/ends inside the range. #}
+                    <td>{{ row["start_twh"] | num }}{% if row["start_year"] | int != sel.start %} <span class="cell-year">({{ row["start_year"] | int }})</span>{% endif %}</td>
+                    <td>{{ row["end_twh"] | num }}{% if row["end_year"] | int != sel.end %} <span class="cell-year">({{ row["end_year"] | int }})</span>{% endif %}</td>
                     <td>{{ row["abs_change"] | num }}</td>
                     <td>{{ row["pct_change"] | num }}</td>
                     <td>{{ row["cagr"] | num }}</td>
