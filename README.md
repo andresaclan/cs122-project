@@ -61,6 +61,17 @@ The app starts even before the data and analysis code exist. Missing pieces show
 
 `tests/conftest.py` contains small made-up DataFrames, so each person can develop and test their part without waiting on the other. Your part is done when your test file passes.
 
+## How the analysis works
+
+- **Total generation:** the selected sources are added up per country and year (TWh).
+- **Year-over-year growth:** `(this year - last year) / last year × 100`. Growth from 0 TWh is undefined and left blank. A year missing from the data leaves a gap, so growth is never measured across it.
+- **Summary and ranking:** each country is measured from its **first to its last year with data** inside the selected range, and the table shows which years were used. Many countries' records only begin in 2000, so this keeps a 1990–2025 comparison fair.
+  - Total change = end − start (TWh)
+  - Total change (%) = (end − start) / start × 100
+  - Average annual growth (CAGR) = ((end / start)^(1 / years) − 1) × 100
+  - Countries that start from 0 TWh have no % change or CAGR. They are listed under the ranking chart as "not ranked".
+- **Charts:** each country keeps one color on every chart, in the order it was selected, and World is always gray. The colors come from a colorblind-checked palette. Lines are labeled at their ends when there are 5 or fewer countries. Log scale applies to the total-generation chart only, because log axes misrepresent stacked areas and can't show negative growth.
+
 ## Interface widgets (requirement: 10 or more)
 
 The app has two pages. The selection is passed between them in the URL, so **Edit selection** returns to the form with every choice kept.

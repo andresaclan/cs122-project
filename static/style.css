@@ -530,3 +530,6 @@ table.summary tbody tr:hover { background: #f9fafb; }
   .results-header { flex-direction: column; align-items: flex-start; }
   table.summary th, table.summary td { padding-inline: 12px; }
 }
+
+/* Year a summary value comes from (a country's data may start after the selected year). */
+.cell-year { margin-left: 4px; color: var(--muted); font-size: .78rem; }
